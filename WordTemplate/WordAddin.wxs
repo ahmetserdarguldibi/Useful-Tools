@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <?ifdef Smoke ?>
+    <?define Id="{F09D3BD3-485D-4025-89A8-31A34BE394B2}" ?>
+    <?define Prog="UsefulTools.EquationReviewSmoke" ?>
+    <?define Upgrade="B3F8C273-2222-46A9-8764-627412DCE708" ?>
+    <?define Component="636198D0-BDBD-4D90-B824-9D19B887EB9A" ?>
+    <?define Folder="EquationReviewSmoke" ?>
+  <?else?>
+    <?define Id="{17E760CA-24F6-405C-8744-14DA070865DF}" ?>
+    <?define Prog="UsefulTools.EquationReview" ?>
+    <?define Upgrade="8D02B8FA-4B76-49EC-9D7C-E621400FD1FC" ?>
+    <?define Component="2BB70DB6-3F39-43B0-8DB0-B9C69E57D1AC" ?>
+    <?define Folder="EquationReview" ?>
+  <?endif?>
+  <Product Id="*" Name="Denklem Önizleme - Word" Manufacturer="Useful Tools"
+           Language="1055" Codepage="1254" Version="1.0.0" UpgradeCode="$(var.Upgrade)">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
+             SummaryCodepage="1254" />
+    <MajorUpgrade DowngradeErrorMessage="Daha yeni bir sürüm zaten kurulu." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/ahmetserdarguldibi/Useful-Tools/tree/main/WordTemplate"/>
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable"/>
+    <Property Id="NETRELEASE">
+      <RegistrySearch Id="Net48" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" Win64="yes"/>
+    </Property>
+    <Property Id="OFFICEPLATFORM">
+      <RegistrySearch Id="OfficeArch" Root="HKLM" Key="SOFTWARE\Microsoft\Office\ClickToRun\Configuration" Name="Platform" Type="raw" Win64="yes"/>
+    </Property>
+    <Property Id="WORDPATH">
+      <RegistrySearch Id="Word" Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\WINWORD.EXE" Type="raw" Win64="yes"/>
+    </Property>
+    <Condition Message="64 bit masaüstü Word gerekir. 64-bit desktop Word is required.">Installed OR (VersionNT64 AND WORDPATH AND NOT OFFICEPLATFORM ~= "x86" AND NOT WORDPATH &gt;&lt; "Program Files (x86)")</Condition>
+    <Condition Message=".NET Framework 4.8 gerekir. .NET Framework 4.8 is required.">Installed OR (NETRELEASE AND NETRELEASE &gt;= "#528040")</Condition>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="TOOLS" Name="UsefulTools">
+          <Directory Id="APPDIR" Name="$(var.Folder)">
+            <Directory Id="INSTALLDIR" Name="WordAddin">
+              <Component Id="WordReview" Guid="$(var.Component)" Win64="yes">
+                <File Id="ReviewAssembly" Source="$(var.Stage)\EquationReview.dll"/>
+                <File Id="Scanner" Source="$(var.Stage)\useful_equation_scan.dll"/>
+                <RegistryKey Root="HKCU" Key="Software\Classes\$(var.Prog)\CLSID">
+                  <RegistryValue Type="string" Value="$(var.Id)"/>
+                </RegistryKey>
+                <RegistryKey Root="HKCU" Key="Software\Classes\CLSID\$(var.Id)">
+                  <RegistryValue Key="ProgID" Type="string" Value="$(var.Prog)"/>
+                  <RegistryKey Key="InprocServer32">
+                    <RegistryValue Type="string" Value="mscoree.dll"/>
+                    <RegistryValue Name="ThreadingModel" Type="string" Value="Both"/>
+                    <RegistryValue Name="Class" Type="string" Value="EquationReview.Addin"/>
+                    <RegistryValue Name="Assembly" Type="string" Value="EquationReview, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"/>
+                    <RegistryValue Name="RuntimeVersion" Type="string" Value="v4.0.30319"/>
+                    <RegistryValue Name="CodeBase" Type="string" Value="file:///[#ReviewAssembly]" KeyPath="yes"/>
+                  </RegistryKey>
+                </RegistryKey>
+                <RegistryKey Root="HKCU" Key="Software\Microsoft\Office\Word\Addins\$(var.Prog)" ForceDeleteOnUninstall="yes">
+                  <RegistryValue Name="FriendlyName" Type="string" Value="Denklem Önizleme"/>
+                  <RegistryValue Name="Description" Type="string" Value="Sayfadaki denklemleri inceleyip seçerek dönüştürün."/>
+                  <RegistryValue Name="LoadBehavior" Type="integer" Value="3"/>
+                </RegistryKey>
+                <RemoveFolder Id="RemoveInstall" Directory="INSTALLDIR" On="uninstall"/>
+                <RemoveFolder Id="RemoveApp" Directory="APPDIR" On="uninstall"/>
+                <RemoveFolder Id="RemoveTools" Directory="TOOLS" On="uninstall"/>
+              </Component>
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Complete" Title="Denklem Önizleme" Level="1" AllowAdvertise="no">
+      <ComponentRef Id="WordReview"/>
+    </Feature>
+  </Product>
+</Wix>
