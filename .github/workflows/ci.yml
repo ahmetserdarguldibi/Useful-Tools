@@ -1,0 +1,18 @@
+name: Useful Tools CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  slideweb:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      # These tests simulate PowerPoint processes. The other SlideWeb tests need a built add-in.
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File SlideWeb/tests/powerpoint-session.ps1 -Case absent
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File SlideWeb/tests/powerpoint-session.ps1 -Case close
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File SlideWeb/tests/powerpoint-session.ps1 -Case denied
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File SlideWeb/tests/powerpoint-session.ps1 -Case probe
