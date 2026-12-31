@@ -1,6 +1,6 @@
 # Word için Denklem Önizleme
 
-**[Windows için indir · MSI · 64 bit](https://github.com/ahmetserdarguldibi/Useful-Tools/releases/download/word-equation-v1.0.0/Denklem-Onizleme-x64.msi)**
+**[Windows için indir · 1.1.0 · MSI · 64 bit](https://github.com/ahmetserdarguldibi/Useful-Tools/releases/download/word-equation-v1.1.0/Denklem-Onizleme-x64.msi)**
 
 İmlecin bulunduğu sayfadaki matematik ifadelerini Word denklemi olarak önizleyin. Dönüştürmek istediklerinizi seçip tek seferde uygulayın.
 
@@ -16,6 +16,15 @@
 
 **Kaldırma** için Word'ü kapatın. Windows Ayarlar → Uygulamalar → Yüklü uygulamalar bölümünde **Denklem Önizleme - Word** öğesinden **Kaldır** seçeneğini kullanın.
 
+**1.0.0 sürümünden güncellemek için** Word’ü kapatıp yeni MSI dosyasını açın. Eski sürümü önceden kaldırmanız gerekmez.
+
+## 1.1.0 ile gelenler
+
+- **Tabloları da tara** başlangıçta açıktır. Kapatınca hücrelerdeki denklemler listeden çıkar. Tekrar açınca önceki seçimleriniz korunur.
+- Önizleme açıkken Word’de kaydırabilirsiniz. Önizleme penceresine döndüğünüzde ilgili ifade yeniden görünür. Sarı işaretler belgenin biçimini değiştirmeden ekrandaki denklemleri takip eder.
+- **Sayfayı takip et** başlangıçta kapalıdır. Açarsanız kaydırmayı bıraktığınızda görünen sayfa taranır. **Tamam** yalnızca o anda listelenen sayfadaki işaretli ifadeleri dönüştürür.
+- Dönüşümden sonra üç saniyelik bir bildirim görünür. Ayrıca onay vermeniz gerekmez.
+
 ## Kullanım
 
 - Word'de metninize uygun LaTeX veya UnicodeMath giriş biçimini seçin. Metin seçmeden sayfanın gövdesine tıklayın.
@@ -27,7 +36,9 @@
 
 ## English
 
-[Download the Windows x64 installer](https://github.com/ahmetserdarguldibi/Useful-Tools/releases/download/word-equation-v1.0.0/Denklem-Onizleme-x64.msi). Save your documents, close Word, open the MSI, then restart Word. Select **Home → Denklemler → Denklem Önizleme**. The interface is in Turkish. Uncheck expressions to skip, choose **Tamam** to convert or **İptal** to cancel. Ctrl+Z undoes the conversion.
+[Download the Windows x64 installer](https://github.com/ahmetserdarguldibi/Useful-Tools/releases/download/word-equation-v1.1.0/Denklem-Onizleme-x64.msi). Save your documents, close Word, open the MSI, then restart Word. Select **Home → Denklemler → Denklem Önizleme**. The interface is in Turkish. Uncheck expressions to skip, choose **Tamam** to convert or **İptal** to cancel. Ctrl+Z undoes the conversion.
+
+To upgrade from 1.0.0, close Word and run the new MSI. **Tabloları da tara** includes table cells by default. Enable **Sayfayı takip et** to refresh the list after scrolling pauses. Only checked expressions on the listed page are converted. A three-second notification confirms completion.
 
 Requires 64-bit desktop Word on Windows and .NET Framework 4.8. The per-user installer is unsigned. Windows may display a publisher warning. No development tools are required. Remove **Denklem Önizleme - Word** in Windows Settings → Apps → Installed apps.
 

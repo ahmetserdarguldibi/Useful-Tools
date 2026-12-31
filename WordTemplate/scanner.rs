@@ -143,6 +143,14 @@ mod tests {
         )
     }
     #[test]
+    fn table_cells_are_independent() {
+        assert_eq!(
+            read("x^2\x07A $z+1$ B\x07\x07a=b\rt+u\x07\x07"),
+            ["x^2", "$z+1$", "a=b", "t+u"]
+        );
+        assert!(read("\\[\rx\x07y\\]\x07").is_empty());
+    }
+    #[test]
     fn ignore() {
         assert!(read("https://a/b\rplain\r$  $\r\\(x+1").is_empty())
     }

@@ -14,7 +14,7 @@
     <?define Folder="EquationReview" ?>
   <?endif?>
   <Product Id="*" Name="Denklem Önizleme - Word" Manufacturer="Useful Tools"
-           Language="1055" Codepage="1254" Version="1.0.0" UpgradeCode="$(var.Upgrade)">
+           Language="1055" Codepage="1254" Version="1.1.0" UpgradeCode="$(var.Upgrade)">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
              SummaryCodepage="1254" />
     <MajorUpgrade DowngradeErrorMessage="Daha yeni bir sürüm zaten kurulu." Schedule="afterInstallInitialize" />

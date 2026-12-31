@@ -11,6 +11,7 @@ using Microsoft.Office.Core;
 using W = Microsoft.Office.Interop.Word;
 [assembly: ComVisible(false)]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 namespace EquationReview {
  [ComVisible(true), Guid("862B658A-9DC4-49AB-90C9-7D1B7479F775"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
  public interface ICommands {
@@ -48,11 +49,13 @@ namespace EquationReview {
  ClassInterface(ClassInterfaceType.None), ComDefaultInterface(typeof(ICommands))]
  public sealed class Addin : IDTExtensibility2, IRibbonExtensibility, ICommands {
     W.Application app;
+    ReviewForm current;
+    void CloseReview(){if(current!=null && !current.IsDisposed)current.Close();current=null;}
     public void OnConnection(object application,ext_ConnectMode mode,object addIn,ref Array args){app=(W.Application)application;}
-    public void OnDisconnection(ext_DisconnectMode mode,ref Array args){app=null;}
+    public void OnDisconnection(ext_DisconnectMode mode,ref Array args){CloseReview();app=null;}
     public void OnAddInsUpdate(ref Array args){}
     public void OnStartupComplete(ref Array args){}
-    public void OnBeginShutdown(ref Array args){}
+    public void OnBeginShutdown(ref Array args){CloseReview();}
     readonly Lazy<object> icon=new Lazy<object>(RibbonPicture.Create);
     public object ReviewImage(IRibbonControl control){return icon.Value;}
     public string GetCustomUI(string id){
@@ -68,18 +71,22 @@ namespace EquationReview {
                app.Selection.Type!=W.WdSelectionType.wdSelectionIP)
                 throw new InvalidOperationException("Metin seçmeden sayfanın gövdesine tıklayın.");
             var win=app.ActiveWindow;
-            var pos=app.Selection.Range.Duplicate;
+            if(current!=null && !current.IsDisposed && current.Owns(win)){
+                current.ReturnToPage();
+                return;
+            }
+            CloseReview();
+            var button=WordView.RibbonButton(win.Hwnd);
             var page=app.Selection.Bookmarks[@"\Page"].Range.Duplicate;
-            using(var review=new Session(app,page)){
-                try {
-                    review.Prepare();
-                    if(review.Rows.Count==0){MessageBox.Show("Bu sayfada uygun denklem bulunamadı.");return;}
-                    using(var form=new ReviewForm(review,win)){
-                        if(form.ShowDialog(new Owner(win.Hwnd))!=DialogResult.OK)return;
-                    }
-                    int n=review.Apply();
-                    MessageBox.Show("Dönüştürülen: "+n+"     Atlanan: "+(review.Rows.Count-n)+(n>0?"\nGeri almak için Ctrl+Z.":""),"Denklem Önizleme");
-                } finally {pos.Collapse(W.WdCollapseDirection.wdCollapseStart);pos.Select();}
+            var review=new Session(app,page);
+            try{
+                review.Prepare();
+                current=new ReviewForm(review,win){ButtonBounds=button};
+                current.Show(new Owner(win.Hwnd));
+            }catch{
+                CloseReview();
+                review.Dispose();
+                throw;
             }
         }catch(Exception ex){MessageBox.Show(ex.Message,"Denklem Önizleme",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
     }
@@ -101,6 +108,53 @@ namespace EquationReview {
     W.Document draft;
     internal readonly List<Candidate> Rows=new List<Candidate>();
     internal Session(W.Application word,W.Range range){app=word;page=range;doc=range.Document;}
+    int origin;
+    string original;
+    internal int Number{get;private set;}
+    internal W.Document Document{get{return doc;}}
+    internal W.Range Anchor{get{return doc.Range(page.Start,page.Start);}}
+    internal bool Unchanged(){
+        return page.Start==origin && page.Text==original;
+    }
+    // Locate the two page boundaries around a visible character. Limit probes to
+    // its neighbourhood so a page turn never forces layout of the whole file.
+    internal static int Boundary(int at,int limit,Func<int,bool> same){
+        int direction=limit<at?-1:1;
+        int step=256;
+        while(at!=limit){
+            int next=at+direction*Math.Min(step,Math.Abs(limit-at));
+            if(!same(next)){
+                while(Math.Abs(next-at)>1){
+                    int mid=at+(next-at)/2;
+                    if(same(mid))at=mid;else next=mid;
+                }
+                break;
+            }
+            at=next;
+            if(step<1048576)step*=2;
+        }
+        return at;
+    }
+    internal static W.Range PageRange(W.Range point){
+        var document=point.Document;
+        int at=point.Start;
+        var probe=document.Range(at,at);
+        int number=(int)probe.Information[W.WdInformation.wdActiveEndPageNumber];
+        if(number<1)throw new InvalidOperationException("Sayfa görünümü gerekli.");
+        Func<int,bool> same=offset=>{
+            probe.SetRange(offset,offset);
+            return (int)probe.Information[W.WdInformation.wdActiveEndPageNumber]==number;
+        };
+        int start=Boundary(at,0,same);
+        int last=Boundary(at,document.Content.End-1,same);
+        return document.Range(start,last+1);
+    }
+    internal Session OpenPage(W.Range point,bool deferred=false,bool includeTables=true){
+        if(point.Document!=doc)throw new InvalidOperationException("Belge değişti.");
+        var result=new Session(app,PageRange(point));
+        try{result.Prepare(deferred,includeTables);return result;}
+        catch{result.Dispose();throw;}
+    }
     internal W.Range Target(Candidate c){return doc.Range(c.Start,c.End);}
     void Writable(){
         if(doc.ReadOnly || doc.ProtectionType!=W.WdProtectionType.wdNoProtection)
@@ -120,34 +174,55 @@ namespace EquationReview {
     }
     static Bitmap Crop(Bitmap bmp){
         var area=new Rectangle(0,0,bmp.Width,bmp.Height);
-        var bits=bmp.LockBits(area,ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+        var bits=bmp.LockBits(area,ImageLockMode.ReadWrite,PixelFormat.Format32bppArgb);
         int left=bmp.Width,top=bmp.Height,right=-1,bottom=-1;
         try{
             int[] pixels=new int[bmp.Width*bmp.Height];
             Marshal.Copy(bits.Scan0,pixels,0,pixels.Length);
             for(int i=0;i<pixels.Length;i++){
-                if(pixels[i]==-1)continue;
+                // Convert Word's white paper and grayscale antialiasing to transparent ink.
+                int rgb=pixels[i] & 0xFFFFFF;
+                if(rgb==0xFFFFFF){pixels[i]=0;continue;}
+                int gray=rgb & 255;
+                if(rgb==gray*0x010101)pixels[i]=(255-gray)<<24;
                 int x=i%bmp.Width,y=i/bmp.Width;
                 left=Math.Min(left,x);top=Math.Min(top,y);
                 right=Math.Max(right,x);bottom=Math.Max(bottom,y);
             }
+            Marshal.Copy(pixels,0,bits.Scan0,pixels.Length);
         }finally{bmp.UnlockBits(bits);}
         if(right<left)throw new ArgumentException("Boş görüntü");
         return bmp.Clone(Rectangle.FromLTRB(left,top,right+1,bottom+1),PixelFormat.Format32bppArgb);
     }
-    internal void Prepare(){
+    int rendered,queued;
+    internal bool Pending{get{return rendered<queued;}}
+    internal void Prepare(bool deferred=false,bool includeTables=true){
         Writable();
-        int origin=page.Start;
+        origin=page.Start;
+        original=page.Text;
+        Number=(int)Anchor.Information[W.WdInformation.wdActiveEndPageNumber];
         var buf=new string('\x07',page.End-origin).ToCharArray();
         int flags=0;
+        bool previousTable=false;
         foreach(W.Paragraph para in page.Paragraphs){
             var p=para.Range;
             if(p.Start==origin)flags|=1;
             if(p.End==page.End || page.End==doc.Content.End-1)flags|=2;
             int a=Math.Max(p.Start,origin),b=Math.Min(p.End,page.End);
             if(b<=a)continue;
-            var text=doc.Range(a,b).Text;
-            if(text!=null && text.Length==b-a)text.CopyTo(0,buf,a-origin,b-a);
+            var part=doc.Range(a,b);
+            bool inTable=(bool)part.Information[W.WdInformation.wdWithInTable];
+            if(inTable && !previousTable && a>origin && buf[a-origin-1]=='\r')
+                buf[a-origin-1]='\a';
+            previousTable=inTable;
+            if(inTable && !includeTables)continue;
+            string text=part.Text;
+            if(text==null)continue;
+            // Word exposes the cell terminator as CR + BEL at one document position.
+            // Leave the BEL already in the buffer so spans cannot cross a cell edge.
+            if(text.Length==b-a+1 && text.EndsWith("\r\a",StringComparison.Ordinal))
+                text.CopyTo(0,buf,a-origin,b-a-1);
+            else if(text.Length==b-a)text.CopyTo(0,buf,a-origin,b-a);
         }
         var s=new string(buf);
         var spans=new int[checked(2*s.Length+3)];
@@ -162,43 +237,50 @@ namespace EquationReview {
         }
         foreach(W.OMath eq in page.OMaths){
             var r=eq.Range;
+            if(!includeTables && (bool)r.Information[W.WdInformation.wdWithInTable])continue;
             if(r.Start>=origin && r.End<=page.End && Safe(r,true))
                 Rows.Add(new Candidate{Start=r.Start,End=r.End,Raw=r.Text,Native=true});
         }
         Rows.Sort((a,b)=>a.Start.CompareTo(b.Start));
-        if(Rows.Count==0)return;
+        queued=Rows.Count;
+        if(queued==0)return;
         draft=app.Documents.Add(Visible:false);
-        foreach(var c in Rows){
-            var source=Target(c);
-            c.Page=(int)source.Information[W.WdInformation.wdActiveEndAdjustedPageNumber];
-            try{
-                int a=draft.Content.End-1;
-                draft.Range(a,a).Text="\r";
-                var r=draft.Range(a,a);
-                if(c.Native)r.FormattedText=source.FormattedText;
-                else r.Text=c.Formula;
-                r=draft.Range(a,draft.Content.End-2);
-                if(!c.Native)r=r.OMaths.Add(r);
-                var m=r.OMaths[1];
-                m.BuildUp();
-                var ready=m.Range.Duplicate;
-                string result=ready.Text;
-                if(string.IsNullOrEmpty(result) || Regex.IsMatch(result.Normalize(System.Text.NormalizationForm.FormKC),@"\\[a-zA-Z]"))continue;
-                if(!c.Native && Linear(m) && ((c.Formula.Contains("/") && !c.Formula.Contains("\\") && result.Contains("/")) ||
-                    c.Formula.Contains(@"\frac") || c.Formula.Contains(@"\sqrt")))continue;
-                using(var stream=new MemoryStream((byte[])ready.EnhMetaFileBits))
-                using(var emf=new Metafile(stream)){
-                    double scale=Math.Min(2.0,Math.Min(2200.0/emf.Width,480.0/emf.Height));
-                    using(var bmp=new Bitmap(Math.Max(1,(int)(emf.Width*scale)),Math.Max(1,(int)(emf.Height*scale)))){
+        if(!deferred)while(Pending)RenderNext();
+    }
+    internal void RenderNext(){
+        if(!Pending)return;
+        var c=Rows[rendered++];
+        var source=Target(c);
+        c.Page=(int)source.Information[W.WdInformation.wdActiveEndAdjustedPageNumber];
+        try{
+            int a=draft.Content.End-1;
+            draft.Range(a,a).Text="\r";
+            var r=draft.Range(a,a);
+            if(c.Native)r.FormattedText=source.FormattedText;
+            else r.Text=c.Formula;
+            r=draft.Range(a,draft.Content.End-2);
+            if(!c.Native)r=r.OMaths.Add(r);
+            var m=r.OMaths[1];
+            m.BuildUp();
+            var ready=m.Range.Duplicate;
+            string result=ready.Text;
+            if(string.IsNullOrEmpty(result) || Regex.IsMatch(result.Normalize(System.Text.NormalizationForm.FormKC),@"\\[a-zA-Z]"))return;
+            if(!c.Native && Linear(m) && ((c.Formula.Contains("/") && !c.Formula.Contains("\\") && result.Contains("/")) ||
+                c.Formula.Contains(@"\frac") || c.Formula.Contains(@"\sqrt")))return;
+            using(var stream=new MemoryStream((byte[])ready.EnhMetaFileBits))
+            using(var emf=new Metafile(stream)){
+                double scale=Math.Min(2.0,Math.Min(2200.0/emf.Width,480.0/emf.Height));
+                using(var bmp=new Bitmap(Math.Max(1,(int)(emf.Width*scale)),Math.Max(1,(int)(emf.Height*scale)))){
 
-                    using(var g=Graphics.FromImage(bmp)){g.Clear(Color.White);g.DrawImage(emf,0,0,bmp.Width,bmp.Height);} c.Image=Crop(bmp); }
-                }
-                c.Built=ready;c.Chosen=true;
-            }catch(COMException){}catch(ArgumentException){}
-        }
+                using(var g=Graphics.FromImage(bmp)){g.Clear(Color.White);g.DrawImage(emf,0,0,bmp.Width,bmp.Height);} c.Image=Crop(bmp); }
+            }
+            c.Built=ready;c.Chosen=true;
+        }catch(COMException){}catch(ArgumentException){}
     }
     internal int Apply(){
+        if(Pending)throw new InvalidOperationException("Önizleme hazırlanıyor.");
         Writable();
+        if(!Unchanged())throw new InvalidOperationException("Sayfa değişti. Önizlemeyi yenileyin.");
         var selected=Rows.FindAll(c=>c.Chosen && c.Built!=null);
         if(selected.Count==0)return 0;
         foreach(var c in selected){
@@ -222,7 +304,11 @@ namespace EquationReview {
     }
     public void Dispose(){
         foreach(var c in Rows)if(c.Image!=null)c.Image.Dispose();
-        if(draft!=null)((W._Document)draft).Close(W.WdSaveOptions.wdDoNotSaveChanges);
+        if(draft!=null){
+            var temp=draft;draft=null;
+            try{((W._Document)temp).Close(W.WdSaveOptions.wdDoNotSaveChanges);}
+            catch(COMException){} // Word may have already closed the hidden document.
+        }
     }
  }
 }
